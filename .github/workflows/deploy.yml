@@ -1,0 +1,107 @@
+name: Deploy AI service
+
+# On push to main: run CI, then ship the code to the EC2 server and restart the stack with Docker Compose.
+# Deploying is off until the repository variable AI_DEPLOY_ENABLED is "true" (after the one-time server setup
+# in README.md), so pushes before then only run the tests.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-ai-service
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: ci
+    if: vars.AI_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    # the first deploy downloads the Ollama models before the service starts
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      # SSH (port 22) is closed to the world. Open it for this runner's IP only, for the length of the deploy.
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-southeast-2
+
+      - name: Open SSH for this runner
+        env:
+          SG_ID: ${{ secrets.EC2_SG_ID }}
+        run: |
+          IP=$(curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]')
+          echo "RUNNER_IP=$IP" >> "$GITHUB_ENV"
+          aws ec2 authorize-security-group-ingress --group-id "$SG_ID" --protocol tcp --port 22 --cidr "$IP/32"
+          sleep 5
+
+      - name: Set up SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/id_ed25519
+          echo "${{ secrets.EC2_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+
+      # The server needs no access to GitHub: the code is sent over this SSH connection.
+      - name: Upload code
+        env:
+          TARGET: ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}
+        run: |
+          git archive --format=tar.gz HEAD |
+            ssh "$TARGET" 'rm -rf ~/ai-service/next && mkdir -p ~/ai-service/next && tar -xzf - -C ~/ai-service/next'
+
+      - name: Restart the stack
+        env:
+          TARGET: ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}
+          SHA: ${{ github.sha }}
+        run: |
+          # shellcheck disable=SC2029  # SHA is meant to expand here, on the runner
+          ssh "$TARGET" "SHA=$SHA bash -s" <<'EOF'
+          set -euo pipefail
+          BASE=~/ai-service
+          if [ ! -f "$BASE/.env" ]; then
+            echo "Missing $BASE/.env on the server: copy .env.example there and fill it in (see README.md)." >&2
+            exit 1
+          fi
+          # Settings stay on the server; the code is replaced as a whole, so deleted files really go.
+          cp "$BASE/.env" "$BASE/next/.env"
+          echo "$SHA" > "$BASE/next/REVISION"
+          rm -rf "$BASE/current"
+          mv "$BASE/next" "$BASE/current"
+          cd "$BASE/current"
+
+          # A fixed project name keeps the same containers and volumes (models, vectors) across deploys.
+          docker compose -p quickfinance-ai up -d --build --remove-orphans
+
+          for _ in $(seq 1 40); do
+            if curl -fsS localhost:8100/health/ready >/dev/null; then
+              echo "Deployed ${SHA:0:7}: $(curl -fsS localhost:8100/health)"
+              docker image prune -f >/dev/null
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "AI service did not become ready" >&2
+          curl -sS localhost:8100/health/ready || true
+          docker compose -p quickfinance-ai logs --tail 60 ai-service
+          exit 1
+          EOF
+
+      - name: Close SSH for this runner
+        if: always()
+        env:
+          SG_ID: ${{ secrets.EC2_SG_ID }}
+        run: |
+          if [ -n "${RUNNER_IP:-}" ]; then
+            aws ec2 revoke-security-group-ingress --group-id "$SG_ID" --protocol tcp --port 22 --cidr "$RUNNER_IP/32" || true
+          fi

@@ -1,0 +1,64 @@
+name: CI
+
+# Lint, tests and a Docker build on every branch and pull request. `main` runs it from deploy.yml instead,
+# so a push to main tests once and deploys only if the tests pass.
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.lock
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.lock
+          pip install --no-deps -e .
+
+      - name: Lint
+        run: |
+          ruff check app tests
+          ruff format --check app tests
+
+      # Fake models and an in-memory Qdrant: no Ollama, OpenAI key or services needed.
+      - name: Test
+        run: pytest
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t ai-service:ci .
+
+      - name: Start and check health
+        run: |
+          docker run -d --name ai -p 8100:8100 -e QDRANT_PATH=:memory: ai-service:ci
+          for _ in $(seq 1 20); do
+            if curl -fsS localhost:8100/health; then echo; exit 0; fi
+            sleep 2
+          done
+          docker logs ai
+          exit 1

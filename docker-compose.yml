@@ -1,0 +1,57 @@
+# AI service + Qdrant (vector database) + Ollama (open-source models).    docker compose up -d --build
+# The first start downloads the Ollama models in OLLAMA_PULL_MODELS into the `ollama` volume (about 2.3 GB
+# for the defaults; list only the models your features use). Follow it with: docker compose logs -f ollama-pull
+# Settings not set here are read from .env (see .env.example).
+# Ports are bound to 127.0.0.1: only this machine (e.g. the QuickFinance API) can reach them.
+services:
+  ai-service:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      OLLAMA_BASE_URL: http://ollama:11434
+      QDRANT_PATH: /app/data/qdrant
+    ports:
+      - "127.0.0.1:${AI_PORT:-8100}:8100"
+    depends_on:
+      qdrant:
+        condition: service_started
+      ollama-pull:
+        condition: service_completed_successfully
+    restart: ${RESTART_POLICY:-no}
+
+  qdrant:
+    image: qdrant/qdrant:v1.15.1
+    ports:
+      - "127.0.0.1:${QDRANT_PORT:-6333}:6333"
+    volumes:
+      - qdrant:/qdrant/storage
+    restart: ${RESTART_POLICY:-no}
+
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ollama:/root/.ollama
+    restart: ${RESTART_POLICY:-no}
+
+  # One-off: makes sure the Ollama models in OLLAMA_PULL_MODELS are downloaded, then exits.
+  ollama-pull:
+    image: ollama/ollama:latest
+    depends_on:
+      - ollama
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_PULL_MODELS: ${OLLAMA_PULL_MODELS:-qwen2.5:3b nomic-embed-text}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - for m in $$OLLAMA_PULL_MODELS; do ollama pull $$m || exit 1; done
+    restart: "no"
+
+volumes:
+  qdrant:
+  ollama:
