@@ -11,7 +11,7 @@ Provider = Literal["ollama", "openai"]
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", env_ignore_empty=True, extra="ignore")
 
     app_env: Literal["development", "test", "production"] = "development"
     log_level: str = "INFO"
@@ -19,12 +19,12 @@ class Settings(BaseSettings):
     # Shared secret the QuickFinance API sends in X-Service-Token. Required in production.
     service_token: SecretStr | None = None
 
-    # Models. "ollama" runs an open-source model locally; "openai" uses the OpenAI API.
+    # Models. "openai" uses the OpenAI API; "ollama" runs an open-source model on your own server.
     # Each feature can use its own provider; ASSISTANT_PROVIDER and CATEGORIZE_PROVIDER fall back to LLM_PROVIDER.
-    llm_provider: Provider = "ollama"
+    llm_provider: Provider = "openai"
     assistant_provider: Provider | None = None
     categorize_provider: Provider | None = None
-    embedding_provider: Provider = "ollama"
+    embedding_provider: Provider = "openai"
     temperature: float = 0.1
 
     ollama_base_url: str = "http://localhost:11434"

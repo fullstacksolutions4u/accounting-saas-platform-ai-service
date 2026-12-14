@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -234,6 +235,26 @@ def test_openai_key_is_required_only_when_a_feature_uses_openai():
     with pytest.raises(ValueError, match="OPENAI_API_KEY"):
         make_settings(categorize_provider="openai", openai_api_key=None)
     assert make_settings(llm_provider="ollama", embedding_provider="ollama").openai_api_key is None
+
+
+def test_openai_is_the_default_for_every_feature():
+    s = Settings(_env_file=None, openai_api_key="sk-test")
+    assert (s.assistant, s.categorizer, s.embedding_provider) == ("openai", "openai", "openai")
+
+
+def test_empty_variables_count_as_unset(monkeypatch):
+    monkeypatch.setenv("ASSISTANT_PROVIDER", "")
+    monkeypatch.setenv("QDRANT_URL", "")
+    s = make_settings(llm_provider="ollama")
+    assert s.assistant == "ollama"
+    assert s.qdrant_url is None
+
+
+def test_env_example_loads_once_a_key_is_set(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    s = Settings(_env_file=Path(__file__).parent.parent / ".env.example")
+    assert s.providers_in_use == {"openai"}
+    assert s.qdrant_url is None
 
 
 def test_health_lists_the_model_of_each_feature(make_client):

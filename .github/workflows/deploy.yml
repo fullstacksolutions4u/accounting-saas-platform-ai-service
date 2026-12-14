@@ -81,7 +81,8 @@ jobs:
           cd "$BASE/current"
 
           # A fixed project name keeps the same containers and volumes (models, vectors) across deploys.
-          docker compose -p quickfinance-ai up -d --build --remove-orphans
+          # unless-stopped brings the service back after the server reboots.
+          RESTART_POLICY=unless-stopped docker compose -p quickfinance-ai up -d --build --remove-orphans
 
           for _ in $(seq 1 40); do
             if curl -fsS localhost:8100/health/ready >/dev/null; then

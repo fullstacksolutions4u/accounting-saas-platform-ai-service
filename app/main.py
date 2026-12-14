@@ -1,4 +1,6 @@
-"""FastAPI app: `uvicorn app.main:app`."""
+"""FastAPI app: `uvicorn --factory app.main:create_app`.
+
+A factory, so settings are read when the server starts, not when the module is imported."""
 
 import logging
 from contextlib import asynccontextmanager
@@ -103,6 +105,3 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
         return _error(502, "unreadable_answer", "The model returned an answer that could not be read; try again")
 
     return app
-
-
-app = create_app()

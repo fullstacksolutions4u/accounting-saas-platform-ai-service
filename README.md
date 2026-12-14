@@ -5,10 +5,10 @@ A Python service for QuickFinance's AI features: an accounting assistant that an
 - **FastAPI** for the HTTP API.
 - **LangChain** for models, embeddings, text splitting and the vector store.
 - **LangGraph** for the assistant, as a small graph with conversation memory.
-- **Open-source models through Ollama** by default (Qwen 2.5 3B for chat, `nomic-embed-text` for embeddings). Set one variable to use the **OpenAI API** instead.
-- **Qdrant** as the vector database: a server in Docker, or an embedded store in a local folder when no server is configured.
+- **The OpenAI API** by default (`gpt-4o-mini` for chat, `text-embedding-3-small` for embeddings). Any feature can use an **open-source model through Ollama** instead (Qwen 2.5 3B for chat, `nomic-embed-text` for embeddings), on a server with enough memory.
+- **Qdrant** as the vector database: an embedded store in a local folder by default, or a Qdrant server.
 
-It's an internal service. The QuickFinance API calls it; browsers never do.
+It's an internal service. The QuickFinance API calls it when `AI_SERVICE_URL` is set; browsers never do.
 
 ## Endpoints
 
@@ -61,15 +61,12 @@ cd ai-service
 py -3.12 -m venv .venv                 # Windows; on macOS/Linux: python3.12 -m venv .venv
 .venv/Scripts/python -m pip install -e ".[dev]"     # macOS/Linux: .venv/bin/python ...
 cp .env.example .env
-.venv/Scripts/python -m uvicorn app.main:app --reload --port 8100
+.venv/Scripts/python -m uvicorn --factory app.main:create_app --reload --port 8100
 ```
 
-Without a Qdrant server, the vectors go to `./data/qdrant`.
+Set `OPENAI_API_KEY` in `.env` first: with OpenAI as the provider, the service won't start without it. Without a Qdrant server, the vectors go to `./data/qdrant`.
 
-You also need a model:
-- **Open source:** install [Ollama](https://ollama.com), then run `ollama pull qwen2.5:3b` and `ollama pull nomic-embed-text`.
-- **OpenAI:** set `LLM_PROVIDER=openai`, `EMBEDDING_PROVIDER=openai` and `OPENAI_API_KEY` in `.env`.
-- **Both:** choose per feature, for example `ASSISTANT_PROVIDER=openai` with categorisation and embeddings left on Ollama. `/health` shows which model each feature uses.
+To try open-source models instead, install [Ollama](https://ollama.com), run `ollama pull qwen2.5:3b` and `ollama pull nomic-embed-text`, and set the providers to `ollama`. Each feature can use its own provider, for example `ASSISTANT_PROVIDER=openai` with categorisation on Ollama. `/health` shows which model each feature uses.
 
 If the model can't be reached, the service still starts. `/health/ready` returns 503, and AI calls return `503 provider_unavailable`.
 
@@ -80,12 +77,16 @@ cd ai-service
 docker compose up -d --build
 ```
 
-This starts:
-- the service on port 8100
-- Qdrant on port 6333
-- Ollama on port 11434
+By default this starts only the service, on port 8100, using about 0.2 GB of memory. The vectors go to an embedded Qdrant store in the `ai-data` volume, and the models are called through the OpenAI API.
 
-The first start downloads the models in `OLLAMA_PULL_MODELS` (about 2.3 GB for both defaults) into a volume; follow it with `docker compose logs -f ollama-pull`. Change the host ports with `AI_PORT`, `QDRANT_PORT` and `OLLAMA_PORT`. The ports are bound to `127.0.0.1`, so only programs on the same machine can reach them, such as the QuickFinance API. Docker would otherwise expose them past the server's firewall.
+Two add-ons can be switched on with `COMPOSE_PROFILES` in `.env` (comma-separated):
+
+| Profile | Starts | Also set |
+|---|---|---|
+| `qdrant` | a Qdrant server on port 6333 | `QDRANT_URL=http://qdrant:6333` |
+| `ollama` | Ollama on port 11434, and downloads `OLLAMA_PULL_MODELS` on first start (about 2.3 GB for both defaults; follow it with `docker compose logs -f ollama-pull`) | a provider set to `ollama` |
+
+Change the host ports with `AI_PORT`, `QDRANT_PORT` and `OLLAMA_PORT`. The ports are bound to `127.0.0.1`, so only programs on the same machine can reach them, such as the QuickFinance API. Docker would otherwise expose them past the server's firewall.
 
 ## CI/CD
 
@@ -99,51 +100,64 @@ Two GitHub Actions workflows live in `.github/workflows/`:
   1. It runs CI first and stops if CI fails.
   2. It opens SSH on the EC2 security group for the runner's IP only, as the backend's deploy does.
   3. It sends the code over SSH, so the server needs no GitHub access.
-  4. It runs `docker compose up -d --build` in `~/ai-service/current` and waits for `/health/ready`.
+  4. It runs `docker compose up -d --build` in `~/ai-service/current` and waits for `/health/ready`. On the first deploy, that check creates the vector collection, which needs a working OpenAI key.
   5. It closes SSH again.
 
-The server's settings stay in `~/ai-service/.env` and are copied into each release. Models and vectors live in Docker volumes and survive deploys.
+The server's settings stay in `~/ai-service/.env` and are copied into each release. The vectors (and Ollama's models, if used) live in Docker volumes and survive deploys.
 
 **Deploying is off until you switch it on**, so pushes before the server is ready only run the tests.
 
 ### One-time setup
 
-1. **On the EC2 server:**
-   - Install Docker Engine and the Compose plugin.
-   - Add the SSH user to the `docker` group: `sudo usermod -aG docker $USER`, then log in again.
+1. **On the EC2 server** (Ubuntu 24.04):
+   - If Docker isn't installed yet, install Docker Engine and the Compose plugin (Compose 2.24 or later), then add the SSH user to the `docker` group and log in again:
+     ```bash
+     curl -fsSL https://get.docker.com | sudo sh
+     sudo usermod -aG docker $USER
+     ```
+   - On a 1 GB server, add a 2 GB swap file. Building the image and running the QuickFinance API alongside can otherwise run out of memory:
+     ```bash
+     sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+     sudo mkswap /swapfile && sudo swapon /swapfile
+     echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+     ```
    - Create the settings file:
      ```bash
      mkdir -p ~/ai-service
      nano ~/ai-service/.env    # start from .env.example
+     chmod 600 ~/ai-service/.env
      ```
      Set at least:
      - `APP_ENV=production`
      - `SERVICE_TOKEN`: a long random value; the QuickFinance API will send the same value.
-     - The providers, and `OPENAI_API_KEY` if any feature uses OpenAI.
-     - `OLLAMA_PULL_MODELS`: only the models your features use.
+     - `OPENAI_API_KEY`.
 2. **In this repository's Settings → Secrets and variables → Actions:**
    - Add the same secrets the backend repository uses: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `EC2_SG_ID`, `EC2_SSH_KEY`, `EC2_KNOWN_HOSTS`, `EC2_USER` and `EC2_HOST`. Organisation-level secrets work too.
    - Add a **variable** `AI_DEPLOY_ENABLED` with the value `true`.
 3. **Deploy:** push to `main`, or run **Deploy AI service** from the Actions tab.
 
 **Server size:**
-- Only embeddings on Ollama: about 1 GB of memory for the AI stack.
-- The chat model on Ollama too (`qwen2.5:3b`): about 4 GB.
-- On the AWS free plan, the second case needs an `m7i-flex.large` (8 GB).
+- All features on OpenAI (the default): about 0.2 GB of memory, so it fits a 1 GB `t3.micro` next to the QuickFinance API, with the swap file above.
+- Embeddings on Ollama: about 1 GB more.
+- A chat model on Ollama too (`qwen2.5:3b`): about 4 GB. On the AWS free plan, that needs an `m7i-flex.large` (8 GB).
+
+On a `t3` instance with **unlimited** CPU credits, AWS charges for CPU use above the baseline (10% per vCPU on a `t3.micro`) once the earned credits run out. The service itself is idle most of the time, since OpenAI does the model work. Most of its CPU use comes from building the image on each deploy; unchanged dependencies are reused from Docker's cache.
 
 ## Configuration
 
-All settings are environment variables. `.env.example` lists them with their defaults. The main ones:
+All settings are environment variables. `.env.example` lists them with their defaults; an empty value counts as not set. The main ones:
 
 | Variable | Default | Notes |
 |---|---|---|
 | `SERVICE_TOKEN` | not set | Required when `APP_ENV=production`. Without it, in development, any caller is accepted |
-| `LLM_PROVIDER` | `ollama` | `ollama` or `openai`. The default for the chat features below |
+| `LLM_PROVIDER` | `openai` | `openai` or `ollama`. The default for the chat features below |
 | `ASSISTANT_PROVIDER` / `CATEGORIZE_PROVIDER` | same as `LLM_PROVIDER` | Gives each feature its own provider, e.g. the assistant on OpenAI and categorisation on Ollama |
-| `EMBEDDING_PROVIDER` | `ollama` | Model for document indexing and search |
-| `OLLAMA_PULL_MODELS` | `qwen2.5:3b nomic-embed-text` | Models `docker compose` downloads on first start. List only the ones your features use |
+| `EMBEDDING_PROVIDER` | `openai` | Model for document indexing and search |
+| `COMPOSE_PROFILES` | empty | Docker Compose add-ons: `qdrant`, `ollama`, or both |
+| `RESTART_POLICY` | `no` | Docker restart policy. The deploy always uses `unless-stopped`, so the service comes back after a reboot |
+| `OLLAMA_PULL_MODELS` | `qwen2.5:3b nomic-embed-text` | Models the `ollama` profile downloads on first start. List only the ones your features use |
 | `OLLAMA_CHAT_MODEL` | `qwen2.5:3b` | Any Ollama chat model, e.g. `llama3.1:8b` for better answers on a stronger machine |
-| `OPENAI_API_KEY` | not set | Required if any feature uses `openai` |
+| `OPENAI_API_KEY` | not set | Required if any feature uses `openai`, which by default is all of them |
 | `QDRANT_URL` | not set | Use a Qdrant server; otherwise the embedded store in `QDRANT_PATH` |
 | `QDRANT_COLLECTION` | `quickfinance_docs` | Each embedding model gets its own collection (`<name>__<provider>_<model>`), because vectors from different models can't be mixed. Changing the embedding model starts an empty index, so re-index the documents |
 
@@ -169,8 +183,17 @@ The tests use fake models and an in-memory Qdrant, so they need no Ollama, OpenA
 - `requirements.lock` has the exact versions the service was tested with, and the Docker image installs from it.
 - After changing dependencies, regenerate the lock with `pip freeze --exclude-editable > requirements.lock`, then put back the Windows-only markers on `colorama` and `pywin32`.
 
+## How the QuickFinance API uses it
+
+Set `AI_SERVICE_URL` and `AI_SERVICE_TOKEN` (this service's `SERVICE_TOKEN`) in the API's environment. The API then:
+- **Keeps the index in sync** through `PUT` and `DELETE /v1/documents/...`: invoices, bills, quotations, customers, vendors, posted journal entries and attachments. It syncs a few seconds after each write, before a search if anything changed, and hourly.
+- **Searches** through `POST /v1/search`: the AI search page, global search and the chat's `search_documents` tool. If this service fails, it falls back to its own keyword search.
+- **Categorises bank transactions** through `POST /v1/categorize`, in batches of 100. Anything this service can't place goes through the API's own path (OpenAI, then rules).
+
+`/v1/chat` isn't used yet: the API's assistant, receipt scanning, invoice drafting and narratives still call OpenAI directly. The API's `README.md` ("AI service") has the details.
+
 ## Not done yet
 
-- **The QuickFinance API doesn't call this service yet.** Its assistant, categorisation and search still call OpenAI directly (`backend/src/services/ai/*`). The next step is to send those calls here, and to index documents when invoices, bills and contacts are saved.
+- **The API's assistant doesn't use `/v1/chat` yet.** Moving it here would let it answer from the indexed documents.
 - **Conversation memory is kept in memory.** It's lost on restart and not shared between replicas. For production, use LangGraph's Postgres checkpointer.
 - **No rate limiting.** The service trusts its caller, the QuickFinance API, to limit requests.
