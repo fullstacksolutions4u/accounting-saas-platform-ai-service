@@ -1,6 +1,11 @@
-# AI service + Qdrant (vector database) + Ollama (open-source models).    docker compose up -d --build
-# The first start downloads the Ollama models in OLLAMA_PULL_MODELS into the `ollama` volume (about 2.3 GB
-# for the defaults; list only the models your features use). Follow it with: docker compose logs -f ollama-pull
+# QuickFinance AI service.    docker compose up -d --build
+#
+# By default only the AI service runs, with Qdrant embedded (vectors in the `ai-data` volume) and the models
+# behind the OpenAI API: about 0.2 GB of memory, which suits a small server.
+# Optional add-ons, switched on with COMPOSE_PROFILES in .env (comma-separated):
+#   qdrant  a Qdrant server (also set QDRANT_URL=http://qdrant:6333)
+#   ollama  Ollama for open-source models; the first start downloads OLLAMA_PULL_MODELS into the `ollama`
+#           volume (about 2.3 GB for the defaults). Follow it with: docker compose logs -f ollama-pull
 # Settings not set here are read from .env (see .env.example).
 # Ports are bound to 127.0.0.1: only this machine (e.g. the QuickFinance API) can reach them.
 services:
@@ -10,20 +15,26 @@ services:
       - path: .env
         required: false
     environment:
-      QDRANT_URL: http://qdrant:6333
-      OLLAMA_BASE_URL: http://ollama:11434
       QDRANT_PATH: /app/data/qdrant
+      # Other containers are reached by service name; these only matter when their profile is on.
+      QDRANT_URL: ${QDRANT_URL:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
     ports:
       - "127.0.0.1:${AI_PORT:-8100}:8100"
+    volumes:
+      - ai-data:/app/data
     depends_on:
       qdrant:
         condition: service_started
+        required: false
       ollama-pull:
         condition: service_completed_successfully
+        required: false
     restart: ${RESTART_POLICY:-no}
 
   qdrant:
     image: qdrant/qdrant:v1.15.1
+    profiles: [qdrant]
     ports:
       - "127.0.0.1:${QDRANT_PORT:-6333}:6333"
     volumes:
@@ -32,6 +43,7 @@ services:
 
   ollama:
     image: ollama/ollama:latest
+    profiles: [ollama]
     ports:
       - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"
     volumes:
@@ -41,6 +53,7 @@ services:
   # One-off: makes sure the Ollama models in OLLAMA_PULL_MODELS are downloaded, then exits.
   ollama-pull:
     image: ollama/ollama:latest
+    profiles: [ollama]
     depends_on:
       - ollama
     environment:
@@ -53,5 +66,6 @@ services:
     restart: "no"
 
 volumes:
+  ai-data:
   qdrant:
   ollama:

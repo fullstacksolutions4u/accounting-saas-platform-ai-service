@@ -55,7 +55,7 @@ jobs:
 
       - name: Start and check health
         run: |
-          docker run -d --name ai -p 8100:8100 -e QDRANT_PATH=:memory: ai-service:ci
+          docker run -d --name ai -p 8100:8100 -e QDRANT_PATH=:memory: -e OPENAI_API_KEY=sk-ci-not-a-real-key ai-service:ci
           for _ in $(seq 1 20); do
             if curl -fsS localhost:8100/health; then echo; exit 0; fi
             sleep 2
