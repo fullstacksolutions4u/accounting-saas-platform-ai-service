@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     app_env: Literal["development", "test", "production"] = "development"
     log_level: str = "INFO"
 
-    # Shared secret the QuickFinance API sends in X-Service-Token. Required in production.
+    # Shared secret the InstaAccounting API sends in X-Service-Token. Required in production.
     service_token: SecretStr | None = None
 
     # Models. "openai" uses the OpenAI API; "ollama" runs an open-source model on your own server.

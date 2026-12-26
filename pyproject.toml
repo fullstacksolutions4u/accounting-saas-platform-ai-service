@@ -1,7 +1,7 @@
 [project]
-name = "quickfinance-ai-service"
+name = "instaaccounting-ai-service"
 version = "0.1.0"
-description = "QuickFinance AI service: RAG assistant, document search and transaction categorisation"
+description = "InstaAccounting AI service: RAG assistant, document search and transaction categorisation"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",

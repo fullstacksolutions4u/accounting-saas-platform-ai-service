@@ -1,6 +1,6 @@
-# QuickFinance AI service
+# InstaAccounting AI service
 
-A Python service for QuickFinance's AI features: an accounting assistant that answers from a company's own documents, semantic document search, and bank-transaction categorisation.
+A Python service for InstaAccounting's AI features: an accounting assistant that answers from a company's own documents, semantic document search, and bank-transaction categorisation.
 
 - **FastAPI** for the HTTP API.
 - **LangChain** for models, embeddings, text splitting and the vector store.
@@ -8,7 +8,7 @@ A Python service for QuickFinance's AI features: an accounting assistant that an
 - **The OpenAI API** by default (`gpt-4o-mini` for chat, `text-embedding-3-small` for embeddings). Any feature can use an **open-source model through Ollama** instead (Qwen 2.5 3B for chat, `nomic-embed-text` for embeddings), on a server with enough memory.
 - **Qdrant** as the vector database: an embedded store in a local folder by default, or a Qdrant server.
 
-It's an internal service. The QuickFinance API calls it when `AI_SERVICE_URL` is set; browsers never do.
+It's an internal service. The InstaAccounting API calls it when `AI_SERVICE_URL` is set; browsers never do.
 
 ## Endpoints
 
@@ -86,7 +86,7 @@ Two add-ons can be switched on with `COMPOSE_PROFILES` in `.env` (comma-separate
 | `qdrant` | a Qdrant server on port 6333 | `QDRANT_URL=http://qdrant:6333` |
 | `ollama` | Ollama on port 11434, and downloads `OLLAMA_PULL_MODELS` on first start (about 2.3 GB for both defaults; follow it with `docker compose logs -f ollama-pull`) | a provider set to `ollama` |
 
-Change the host ports with `AI_PORT`, `QDRANT_PORT` and `OLLAMA_PORT`. The ports are bound to `127.0.0.1`, so only programs on the same machine can reach them, such as the QuickFinance API. Docker would otherwise expose them past the server's firewall.
+Change the host ports with `AI_PORT`, `QDRANT_PORT` and `OLLAMA_PORT`. The ports are bound to `127.0.0.1`, so only programs on the same machine can reach them, such as the InstaAccounting API. Docker would otherwise expose them past the server's firewall.
 
 ## CI/CD
 
@@ -115,7 +115,7 @@ The server's settings stay in `~/ai-service/.env` and are copied into each relea
      curl -fsSL https://get.docker.com | sudo sh
      sudo usermod -aG docker $USER
      ```
-   - On a 1 GB server, add a 2 GB swap file. Building the image and running the QuickFinance API alongside can otherwise run out of memory:
+   - On a 1 GB server, add a 2 GB swap file. Building the image and running the InstaAccounting API alongside can otherwise run out of memory:
      ```bash
      sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
      sudo mkswap /swapfile && sudo swapon /swapfile
@@ -129,7 +129,7 @@ The server's settings stay in `~/ai-service/.env` and are copied into each relea
      ```
      Set at least:
      - `APP_ENV=production`
-     - `SERVICE_TOKEN`: a long random value; the QuickFinance API will send the same value.
+     - `SERVICE_TOKEN`: a long random value; the InstaAccounting API will send the same value.
      - `OPENAI_API_KEY`.
 2. **In this repository's Settings → Secrets and variables → Actions:**
    - Add the same secrets the backend repository uses: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `EC2_SG_ID`, `EC2_SSH_KEY`, `EC2_KNOWN_HOSTS`, `EC2_USER` and `EC2_HOST`. Organisation-level secrets work too.
@@ -137,7 +137,7 @@ The server's settings stay in `~/ai-service/.env` and are copied into each relea
 3. **Deploy:** push to `main`, or run **Deploy AI service** from the Actions tab.
 
 **Server size:**
-- All features on OpenAI (the default): about 0.2 GB of memory, so it fits a 1 GB `t3.micro` next to the QuickFinance API, with the swap file above.
+- All features on OpenAI (the default): about 0.2 GB of memory, so it fits a 1 GB `t3.micro` next to the InstaAccounting API, with the swap file above.
 - Embeddings on Ollama: about 1 GB more.
 - A chat model on Ollama too (`qwen2.5:3b`): about 4 GB. On the AWS free plan, that needs an `m7i-flex.large` (8 GB).
 
@@ -183,7 +183,7 @@ The tests use fake models and an in-memory Qdrant, so they need no Ollama, OpenA
 - `requirements.lock` has the exact versions the service was tested with, and the Docker image installs from it.
 - After changing dependencies, regenerate the lock with `pip freeze --exclude-editable > requirements.lock`, then put back the Windows-only markers on `colorama` and `pywin32`.
 
-## How the QuickFinance API uses it
+## How the InstaAccounting API uses it
 
 Set `AI_SERVICE_URL` and `AI_SERVICE_TOKEN` (this service's `SERVICE_TOKEN`) in the API's environment. The API then:
 - **Keeps the index in sync** through `PUT` and `DELETE /v1/documents/...`: invoices, bills, quotations, customers, vendors, posted journal entries and attachments. It syncs a few seconds after each write, before a search if anything changed, and hourly.
@@ -196,4 +196,4 @@ Set `AI_SERVICE_URL` and `AI_SERVICE_TOKEN` (this service's `SERVICE_TOKEN`) in 
 
 - **The API's assistant doesn't use `/v1/chat` yet.** Moving it here would let it answer from the indexed documents.
 - **Conversation memory is kept in memory.** It's lost on restart and not shared between replicas. For production, use LangGraph's Postgres checkpointer.
-- **No rate limiting.** The service trusts its caller, the QuickFinance API, to limit requests.
+- **No rate limiting.** The service trusts its caller, the InstaAccounting API, to limit requests.

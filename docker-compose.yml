@@ -1,4 +1,4 @@
-# QuickFinance AI service.    docker compose up -d --build
+# InstaAccounting AI service.    docker compose up -d --build
 #
 # By default only the AI service runs, with Qdrant embedded (vectors in the `ai-data` volume) and the models
 # behind the OpenAI API: about 0.2 GB of memory, which suits a small server.
@@ -7,7 +7,7 @@
 #   ollama  Ollama for open-source models; the first start downloads OLLAMA_PULL_MODELS into the `ollama`
 #           volume (about 2.3 GB for the defaults). Follow it with: docker compose logs -f ollama-pull
 # Settings not set here are read from .env (see .env.example).
-# Ports are bound to 127.0.0.1: only this machine (e.g. the QuickFinance API) can reach them.
+# Ports are bound to 127.0.0.1: only this machine (e.g. the InstaAccounting API) can reach them.
 services:
   ai-service:
     build: .

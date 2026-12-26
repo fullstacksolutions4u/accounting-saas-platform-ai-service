@@ -48,7 +48,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     cfg = settings or (services.settings if services else get_settings())
     logging.basicConfig(level=cfg.log_level)
     app = FastAPI(
-        title="QuickFinance AI service",
+        title="InstaAccounting AI service",
         version=__version__,
         lifespan=lifespan,
         docs_url=None if cfg.app_env == "production" else "/docs",

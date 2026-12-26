@@ -16,7 +16,7 @@ from langgraph.graph.message import add_messages
 
 from app.store import DocumentStore
 
-SYSTEM_PROMPT = """You are the QuickFinance accounting assistant for {company}, an Indian business.
+SYSTEM_PROMPT = """You are the InstaAccounting assistant for {company}, an Indian business.
 Help with the company's books: invoices, bills, customers, vendors, GST, payroll and accounting practice.
 Use the context below when it is relevant and cite it as [1], [2]. If the context does not answer the
 question, say so plainly; never invent figures, dates or document numbers. Keep answers short and practical.

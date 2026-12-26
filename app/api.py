@@ -1,4 +1,4 @@
-"""HTTP routes. Called by the QuickFinance API (not by browsers): it sends the shared service token and the
+"""HTTP routes. Called by the InstaAccounting API (not by browsers): it sends the shared service token and the
 company the request is for, and this service only ever reads or writes that company's documents."""
 
 import hmac
