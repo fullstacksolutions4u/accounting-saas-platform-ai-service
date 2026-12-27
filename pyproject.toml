@@ -1,7 +1,7 @@
 [project]
-name = "instaaccounting-ai-service"
+name = "cloudaccounts-ai-service"
 version = "0.1.0"
-description = "InstaAccounting AI service: RAG assistant, document search and transaction categorisation"
+description = "CloudAccounts AI service: RAG assistant, document search and transaction categorisation"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",
