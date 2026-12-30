@@ -1,7 +1,7 @@
 [project]
-name = "cloudaccounts-ai-service"
+name = "cloudfinance-ai-service"
 version = "0.1.0"
-description = "CloudAccounts AI service: RAG assistant, document search and transaction categorisation"
+description = "CloudFinance AI service: RAG assistant, document search and transaction categorisation"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",
